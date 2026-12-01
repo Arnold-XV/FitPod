@@ -29,17 +29,17 @@ const tabs = ['PAR-Q+', 'Clearance', 'Cedera & Kondisi'];
 export const HealthPage = () => {
   const [activeTab, setActiveTab] = useState(0);
   const [answers, setAnswers] = useState<YesNo[]>(parqQuestions.map(() => null));
-  const [submitted, setSubmitted] = useState(false);
 
   const setAnswer = (i: number, val: YesNo) => {
     setAnswers((prev) => { const a = [...prev]; a[i] = val; return a; });
-    if (submitted) setSubmitted(false);
   };
 
   const allAnswered = answers.every((a) => a !== null);
-  const anyYes = answers.some((a) => a === 'yes');
 
-  const handleSubmit = () => { setSubmitted(true); };
+  const handleSubmit = () => {
+    // Save PAR-Q+ results regardless of answers
+    console.log('Saving PAR-Q+ results:', answers);
+  };
 
   return (
     <AppShell>
@@ -137,7 +137,7 @@ export const HealthPage = () => {
               ))}
             </div>
 
-            <div style={{ marginTop: '20px', display: 'flex', gap: '12px', alignItems: 'center' }}>
+            <div style={{ marginTop: '20px' }}>
               <Button
                 variant="primary"
                 onClick={handleSubmit}
@@ -145,22 +145,6 @@ export const HealthPage = () => {
               >
                 Simpan Hasil
               </Button>
-              {submitted && (
-                <div
-                  style={{
-                    padding: '10px 16px',
-                    borderRadius: '8px',
-                    background: anyYes ? 'rgba(239,68,68,0.1)' : 'rgba(217,119,87,0.1)',
-                    border: `1px solid ${anyYes ? 'rgba(239,68,68,0.3)' : 'rgba(217,119,87,0.3)'}`,
-                    fontSize: '13px',
-                    color: anyYes ? 'var(--danger)' : 'var(--secondary)',
-                  }}
-                >
-                  {anyYes
-                    ? 'Anda menjawab YA pada ≥1 pertanyaan. Konsultasikan dengan dokter sebelum memulai program latihan baru.'
-                    : 'Anda aman untuk memulai atau meningkatkan aktivitas fisik.'}
-                </div>
-              )}
             </div>
 
             <p style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '16px', lineHeight: 1.6 }}>

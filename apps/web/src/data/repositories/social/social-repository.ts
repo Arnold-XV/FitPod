@@ -145,6 +145,10 @@ class SocialRepositoryImpl implements SocialRepository {
   async listConnections(): Promise<Result<Connection[]>> {
     await this.ensureStorageRoot();
 
+    // Auto-process inbox notifications (acceptance/removal) before listing connections
+    // This ensures connection status is up-to-date even if user doesn't check inbox page
+    await this.processInboxNotifications();
+
     try {
       const url = this.getConnectionsUrl();
       const result = await this.solidIo.readTurtle(url);
@@ -558,8 +562,73 @@ class SocialRepositoryImpl implements SocialRepository {
     }
   }
 
+  /**
+   * Process acceptance and removal notifications in inbox
+   * Auto-updates connection status and deletes processed notifications
+   */
+  private async processInboxNotifications(): Promise<void> {
+    try {
+      const inboxUrl = this.getInboxUrl();
+      const listResult = await this.solidIo.listContainer(inboxUrl);
+
+      if (!listResult.ok) {
+        // Inbox might not exist yet, that's fine
+        return;
+      }
+
+      for (const notificationUrl of listResult.value) {
+        const readResult = await this.solidIo.readTurtle(notificationUrl);
+        if (!readResult.ok) continue;
+
+        try {
+          // Check if it's acceptance notification
+          const isAcceptance = this.parseAcceptanceNotification(readResult.value.store, notificationUrl);
+          if (isAcceptance) {
+            const updateResult = await this.updateConnectionStatus(isAcceptance.actor, 'accepted');
+            if (updateResult.ok) {
+              await this.deleteInboxNotification(notificationUrl);
+              console.log('[SocialRepository] Processed acceptance notification from:', isAcceptance.actor);
+            }
+            continue;
+          }
+
+          // Check if it's remove notification
+          const isRemove = this.parseRemoveNotification(readResult.value.store, notificationUrl);
+          if (isRemove) {
+            const removeResult = await this.removeConnection(isRemove.actor);
+            if (removeResult.ok || removeResult.error.type === 'NotFound') {
+              // Also delete any pending friend request from this actor
+              for (const reqUrl of listResult.value) {
+                if (reqUrl === notificationUrl) continue;
+                const reqRead = await this.solidIo.readTurtle(reqUrl);
+                if (!reqRead.ok) continue;
+                
+                const friendReq = this.parseFriendRequest(reqRead.value.store, reqUrl);
+                if (friendReq && friendReq.fromWebId === isRemove.actor) {
+                  await this.deleteInboxNotification(reqUrl);
+                }
+              }
+              
+              await this.deleteInboxNotification(notificationUrl);
+              console.log('[SocialRepository] Processed removal notification from:', isRemove.actor);
+            }
+            continue;
+          }
+        } catch (error) {
+          console.warn(`Failed to process notification ${notificationUrl}:`, error);
+        }
+      }
+    } catch (error) {
+      console.warn('[SocialRepository] Failed to process inbox notifications:', error);
+      // Don't throw - this is background processing
+    }
+  }
+
   async listIncomingRequests(): Promise<Result<FriendRequest[]>> {
     await this.ensureStorageRoot();
+
+    // Auto-process acceptance/removal notifications first
+    await this.processInboxNotifications();
 
     try {
       const inboxUrl = this.getInboxUrl();
@@ -574,61 +643,12 @@ class SocialRepositoryImpl implements SocialRepository {
 
       const requests: FriendRequest[] = [];
 
-      // Read each notification
+      // After processing, only friend-request notifications remain
       for (const notificationUrl of listResult.value) {
         const readResult = await this.solidIo.readTurtle(notificationUrl);
         if (!readResult.ok) continue;
 
         try {
-          // Check if it's acceptance notification and auto-process
-          const isAcceptance = this.parseAcceptanceNotification(readResult.value.store, notificationUrl);
-          if (isAcceptance) {
-            // Write sender's connections.ttl before deleting notification.
-            // Failed writes retain notification for a later poll/retry.
-            const updateResult = await this.updateConnectionStatus(isAcceptance.actor, 'accepted');
-            if (!updateResult.ok) {
-              console.warn('Failed to persist accepted connection:', updateResult.error);
-              continue;
-            }
-
-            const deleteResult = await this.deleteInboxNotification(notificationUrl);
-            if (!deleteResult.ok) {
-              console.warn('Accepted connection saved but notification cleanup failed:', deleteResult.error);
-            }
-            continue;
-          }
-
-          // Check if it's remove notification and auto-process
-          const isRemove = this.parseRemoveNotification(readResult.value.store, notificationUrl);
-          if (isRemove) {
-            // Remove connection if exists
-            const removeResult = await this.removeConnection(isRemove.actor);
-            if (!removeResult.ok && removeResult.error.type !== 'NotFound') {
-              console.warn('Failed to remove connection:', removeResult.error);
-            }
-
-            // Also delete any pending friend request from this actor
-            for (const reqUrl of listResult.value) {
-              if (reqUrl === notificationUrl) continue;
-              const reqRead = await this.solidIo.readTurtle(reqUrl);
-              if (!reqRead.ok) continue;
-              
-              const friendReq = this.parseFriendRequest(reqRead.value.store, reqUrl);
-              if (friendReq && friendReq.fromWebId === isRemove.actor) {
-                await this.deleteInboxNotification(reqUrl);
-                console.log('[SocialRepository] Deleted pending friend request from:', isRemove.actor);
-              }
-            }
-
-            // Delete removal notification
-            const deleteResult = await this.deleteInboxNotification(notificationUrl);
-            if (!deleteResult.ok) {
-              console.warn('Connection removed but notification cleanup failed:', deleteResult.error);
-            }
-            continue;
-          }
-
-          // Otherwise treat as friend request
           const request = this.parseFriendRequest(readResult.value.store, notificationUrl);
           if (request) requests.push(request);
         } catch (error) {

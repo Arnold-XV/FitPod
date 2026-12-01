@@ -20,9 +20,11 @@ export const ParQPage = () => {
   const navigate = useNavigate();
   const [responses, setResponses] = useState<boolean[]>(new Array(7).fill(false));
   const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const handleSubmit = async () => {
     setSaving(true);
+    setFeedback(null);
 
     const useCase = await container.getSaveParQResponseUseCase();
     const result = await useCase({
@@ -38,11 +40,24 @@ export const ParQPage = () => {
       followUpCompleted: false,
     });
 
-    if (result.ok) {
-      navigate('/health');
-    }
-
     setSaving(false);
+
+    if (result.ok) {
+      setFeedback({ 
+        type: 'success', 
+        message: 'Hasil PAR-Q+ berhasil disimpan di Pod Anda' 
+      });
+      
+      // Navigate after showing feedback
+      setTimeout(() => {
+        navigate('/health');
+      }, 1500);
+    } else {
+      setFeedback({
+        type: 'error',
+        message: 'Gagal menyimpan hasil. Silakan coba lagi.'
+      });
+    }
   };
 
   return (
@@ -128,17 +143,44 @@ export const ParQPage = () => {
             </p>
           </div>
 
-          <div style={{ marginTop: '24px', display: 'flex', gap: '12px' }}>
-            <Button
-              variant="primary"
-              onClick={handleSubmit}
-              disabled={saving}
-            >
-              {saving ? 'Menyimpan...' : 'Simpan Hasil'}
-            </Button>
-            <Button variant="secondary" onClick={() => navigate(-1)}>
-              Batal
-            </Button>
+          <div style={{ marginTop: '24px' }}>
+            <div style={{ display: 'flex', gap: '12px' }}>
+              <Button
+                variant="primary"
+                onClick={handleSubmit}
+                disabled={saving}
+              >
+                {saving ? 'Menyimpan...' : 'Simpan Hasil'}
+              </Button>
+              <Button variant="secondary" onClick={() => navigate(-1)}>
+                Batal
+              </Button>
+            </div>
+
+            {feedback && (
+              <div
+                style={{
+                  marginTop: '16px',
+                  padding: '12px 16px',
+                  borderRadius: '8px',
+                  background: feedback.type === 'success' 
+                    ? 'rgba(34,197,94,0.1)' 
+                    : 'rgba(239,68,68,0.1)',
+                  border: `1px solid ${
+                    feedback.type === 'success' 
+                      ? 'rgba(34,197,94,0.3)' 
+                      : 'rgba(239,68,68,0.3)'
+                  }`,
+                  color: feedback.type === 'success' 
+                    ? 'rgb(34,197,94)' 
+                    : 'rgb(239,68,68)',
+                  fontSize: '13px',
+                  fontWeight: 500,
+                }}
+              >
+                {feedback.message}
+              </div>
+            )}
           </div>
         </Card>
       </PageWrapper>

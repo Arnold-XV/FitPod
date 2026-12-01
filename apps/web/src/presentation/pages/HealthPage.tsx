@@ -5,6 +5,7 @@ import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
+import { container } from '@/app/container';
 
 const HeartIcon = () => (
   <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -29,6 +30,8 @@ const tabs = ['PAR-Q+', 'Clearance', 'Cedera & Kondisi'];
 export const HealthPage = () => {
   const [activeTab, setActiveTab] = useState(0);
   const [answers, setAnswers] = useState<YesNo[]>(parqQuestions.map(() => null));
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const setAnswer = (i: number, val: YesNo) => {
     setAnswers((prev) => { const a = [...prev]; a[i] = val; return a; });
@@ -36,9 +39,37 @@ export const HealthPage = () => {
 
   const allAnswered = answers.every((a) => a !== null);
 
-  const handleSubmit = () => {
-    // Save PAR-Q+ results regardless of answers
-    console.log('Saving PAR-Q+ results:', answers);
+  const handleSubmit = async () => {
+    setSaving(true);
+    setFeedback(null);
+
+    const useCase = await container.getSaveParQResponseUseCase();
+    const result = await useCase({
+      responses: {
+        q1: answers[0] === 'yes',
+        q2: answers[1] === 'yes',
+        q3: answers[2] === 'yes',
+        q4: answers[3] === 'yes',
+        q5: answers[4] === 'yes',
+        q6: answers[5] === 'yes',
+        q7: answers[6] === 'yes',
+      },
+      followUpCompleted: false,
+    });
+
+    setSaving(false);
+
+    if (result.ok) {
+      setFeedback({ 
+        type: 'success', 
+        message: 'Hasil PAR-Q+ berhasil disimpan di Pod Anda' 
+      });
+    } else {
+      setFeedback({
+        type: 'error',
+        message: 'Gagal menyimpan hasil. Silakan coba lagi.'
+      });
+    }
   };
 
   return (
@@ -141,10 +172,35 @@ export const HealthPage = () => {
               <Button
                 variant="primary"
                 onClick={handleSubmit}
-                disabled={!allAnswered}
+                disabled={!allAnswered || saving}
               >
-                Simpan Hasil
+                {saving ? 'Menyimpan...' : 'Simpan Hasil'}
               </Button>
+
+              {feedback && (
+                <div
+                  style={{
+                    marginTop: '16px',
+                    padding: '12px 16px',
+                    borderRadius: '8px',
+                    background: feedback.type === 'success' 
+                      ? 'rgba(34,197,94,0.1)' 
+                      : 'rgba(239,68,68,0.1)',
+                    border: `1px solid ${
+                      feedback.type === 'success' 
+                        ? 'rgba(34,197,94,0.3)' 
+                        : 'rgba(239,68,68,0.3)'
+                    }`,
+                    color: feedback.type === 'success' 
+                      ? 'rgb(34,197,94)' 
+                      : 'rgb(239,68,68)',
+                    fontSize: '13px',
+                    fontWeight: 500,
+                  }}
+                >
+                  {feedback.message}
+                </div>
+              )}
             </div>
 
             <p style={{ fontSize: '11px', color: 'var(--muted)', marginTop: '16px', lineHeight: 1.6 }}>

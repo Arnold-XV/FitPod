@@ -54,6 +54,7 @@ export const WorkoutPage = () => {
   const [exerciseName, setExerciseName] = useState('');
   const [showAddExercise, setShowAddExercise] = useState(false);
   const [share, setShare] = useState(false);
+  const [shareDescription, setShareDescription] = useState('');
   const [saved, setSaved] = useState(false);
   const [selectedDay, setSelectedDay] = useState(new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
@@ -86,14 +87,26 @@ export const WorkoutPage = () => {
       if (share && webId) {
         const now = new Date();
         const activityId = `workout-${selectedDay}-${plan.id}-${now.getTime()}`;
+        
+        // Map exercises with detail
+        const exercisesDetail = session.exerciseBlocks.map(block => ({
+          name: block.exerciseName,
+          sets: block.sets.map(set => ({
+            setNumber: set.setIndex,
+            reps: set.reps,
+            weightKg: set.weightKg
+          }))
+        }));
+        
         const activity: SharedActivity = {
           id: activityId,
           authorWebId: webId,
           date: new Date(selectedDay).toISOString(),
           title: `${plan.name} selesai`,
-          durationMin: 0,
           totalVolumeKg: calculateVolume(session),
           exerciseNames: session.exerciseBlocks.map((block) => block.exerciseName),
+          exercises: exercisesDetail,
+          description: shareDescription.trim() || undefined,
           visibility: 'friends',
           schemaVersion: 1
         };
@@ -102,6 +115,9 @@ export const WorkoutPage = () => {
         if (!result.ok) {
           console.error('[WorkoutPage] Failed to share activity:', result.error);
           window.alert(`Sesi tersimpan, tapi gagal dibagikan ke feed: ${result.error.message}`);
+        } else {
+          // Reset description after successful share
+          setShareDescription('');
         }
       }
       
@@ -139,6 +155,7 @@ export const WorkoutPage = () => {
           setSession(loadedSession);
           setShare(record.shared);
           setSaved(true);
+          setShareDescription(''); // Reset description for loaded session
         } else {
           // Create new empty session
           const newSession: WorkoutSession = {
@@ -415,7 +432,7 @@ export const WorkoutPage = () => {
           return <Card key={exercise.name}><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}><div><h3 style={{ margin: 0, fontSize: 16 }}>{exercise.name}</h3><div style={{ color: 'var(--muted)', fontSize: 12, marginTop: 4 }}>Target {exercise.targetSets} set × {exercise.targetReps} repetisi{exercise.targetWeight ? ` • ${exercise.targetWeight} kg` : ''}</div></div><Button size="sm" variant="secondary" onClick={() => addSet(exercise)}>+ Tambah set</Button></div>
           {sets.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: '40px 1fr 1fr 28px', gap: 8, alignItems: 'center' }}><div style={{ color: 'var(--muted)', fontSize: 11 }}>SET</div><div style={{ color: 'var(--muted)', fontSize: 11 }}>REPETISI</div><div style={{ color: 'var(--muted)', fontSize: 11 }}>BEBAN (KG)</div><span />{sets.map((set, index) => <React.Fragment key={`${exercise.name}-set-${index}`}><div style={{ color: 'var(--muted)', fontSize: 13 }}>{set.setIndex}</div><Input aria-label={`Repetisi set ${set.setIndex}`} value={String(set.reps)} onChange={(e) => updateSet(exercise.name, index, 'reps', e.target.value)} type="number" min="0"/><Input aria-label={`Beban set ${set.setIndex}`} value={String(set.weightKg)} onChange={(e) => updateSet(exercise.name, index, 'weightKg', e.target.value)} type="number" min="0"/><button aria-label="Hapus set" onClick={() => removeSet(exercise.name, index)} style={{ border: 0, background: 'none', color: 'var(--muted)', cursor: 'pointer', fontSize: 18 }}>×</button></React.Fragment>)}</div>}
         </Card>; })}
-        <Card><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}><div><strong>{saved ? 'Sesi selesai' : 'Simpan sesi workout'}</strong><div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4 }}>{saved ? `Tersimpan di Pod untuk ${selectedDay}.` : 'Pilih apakah ringkasan sesi ini tampil di feed teman.'}</div></div>{!saved && <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, cursor: 'pointer' }}><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /> Bagikan ke teman</label>}</div><div style={{ display: 'flex', gap: 8, marginTop: 18 }}>{saved && session && session.exerciseBlocks.length > 0 && <Button variant="ghost" fullWidth onClick={deleteSession}>Hapus riwayat</Button>}<Button fullWidth disabled={saving || saved} onClick={saveSession}>{saved ? 'Sesi selesai' : saving ? 'Menyimpan ke Pod...' : 'Selesaikan sesi'}</Button></div></Card></>}
+        <Card><div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}><div><strong>{saved ? 'Sesi selesai' : 'Simpan sesi workout'}</strong><div style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4 }}>{saved ? `Tersimpan di Pod untuk ${selectedDay}.` : 'Pilih apakah ringkasan sesi ini tampil di feed teman.'}</div></div>{!saved && <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13, cursor: 'pointer' }}><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /> Bagikan ke teman</label>}</div>{!saved && share && <div style={{ marginTop: 16 }}><label style={{ display: 'block', fontSize: 13, fontWeight: 500, marginBottom: 6, color: 'var(--text)' }}>Deskripsi (optional)</label><textarea value={shareDescription} onChange={(e) => setShareDescription(e.target.value)} placeholder="Ceritakan tentang latihan hari ini..." maxLength={500} rows={3} style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid var(--border)', fontSize: '13px', fontFamily: 'inherit', resize: 'vertical', background: 'var(--surface)', color: 'var(--text)' }} /><div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4, textAlign: 'right' }}>{shareDescription.length}/500</div></div>}<div style={{ display: 'flex', gap: 8, marginTop: 18 }}>{saved && session && session.exerciseBlocks.length > 0 && <Button variant="ghost" fullWidth onClick={deleteSession}>Hapus riwayat</Button>}<Button fullWidth disabled={saving || saved} onClick={saveSession}>{saved ? 'Sesi selesai' : saving ? 'Menyimpan ke Pod...' : 'Selesaikan sesi'}</Button></div></Card></>}
       </div>
     </div>
         {plan && <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}><Button variant="ghost" onClick={saveCurrentAsTemplate}>Simpan sebagai template</Button><Button variant="secondary" onClick={() => setShowAddExercise(true)}>+ Tambah workout option</Button></div>}

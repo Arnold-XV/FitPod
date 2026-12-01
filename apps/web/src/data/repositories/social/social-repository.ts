@@ -1161,12 +1161,15 @@ class SocialRepositoryImpl implements SocialRepository {
       graph: namedNode(''),
     } as any);
 
-    store.addQuad({
-      subject: namedNode(subject),
-      predicate: namedNode(`${FP}durationMin`),
-      object: literal(String(activity.durationMin), namedNode(`${XSD}integer`)),
-      graph: namedNode(''),
-    } as any);
+    // durationMin is optional now
+    if (activity.durationMin !== undefined) {
+      store.addQuad({
+        subject: namedNode(subject),
+        predicate: namedNode(`${FP}durationMin`),
+        object: literal(String(activity.durationMin), namedNode(`${XSD}integer`)),
+        graph: namedNode(''),
+      } as any);
+    }
 
     store.addQuad({
       subject: namedNode(subject),
@@ -1183,6 +1186,83 @@ class SocialRepositoryImpl implements SocialRepository {
         graph: namedNode(''),
       } as any);
     });
+
+    // Add description if provided
+    if (activity.description) {
+      store.addQuad({
+        subject: namedNode(subject),
+        predicate: namedNode(`${FP}description`),
+        object: literal(activity.description),
+        graph: namedNode(''),
+      } as any);
+    }
+
+    // Add exercises detail if provided
+    if (activity.exercises && activity.exercises.length > 0) {
+      activity.exercises.forEach((exercise, exerciseIndex) => {
+        const exerciseNode = `${activityUrl}#exercise-${exerciseIndex}`;
+        
+        store.addQuad({
+          subject: namedNode(subject),
+          predicate: namedNode(`${FP}exercises`),
+          object: namedNode(exerciseNode),
+          graph: namedNode(''),
+        } as any);
+
+        store.addQuad({
+          subject: namedNode(exerciseNode),
+          predicate: namedNode('http://www.w3.org/1999/02/22-rdf-syntax-ns#type'),
+          object: namedNode(`${FP}ExerciseDetail`),
+          graph: namedNode(''),
+        } as any);
+
+        store.addQuad({
+          subject: namedNode(exerciseNode),
+          predicate: namedNode(`${FP}exerciseName`),
+          object: literal(exercise.name),
+          graph: namedNode(''),
+        } as any);
+
+        exercise.sets.forEach((set, setIndex) => {
+          const setNode = `${exerciseNode}-set-${setIndex}`;
+          
+          store.addQuad({
+            subject: namedNode(exerciseNode),
+            predicate: namedNode(`${FP}sets`),
+            object: namedNode(setNode),
+            graph: namedNode(''),
+          } as any);
+
+          store.addQuad({
+            subject: namedNode(setNode),
+            predicate: namedNode('http://www.w3.org/1999/02/22-rdf-syntax-ns#type'),
+            object: namedNode(`${FP}SetDetail`),
+            graph: namedNode(''),
+          } as any);
+
+          store.addQuad({
+            subject: namedNode(setNode),
+            predicate: namedNode(`${FP}setNumber`),
+            object: literal(String(set.setNumber), namedNode(`${XSD}integer`)),
+            graph: namedNode(''),
+          } as any);
+
+          store.addQuad({
+            subject: namedNode(setNode),
+            predicate: namedNode(`${FP}reps`),
+            object: literal(String(set.reps), namedNode(`${XSD}integer`)),
+            graph: namedNode(''),
+          } as any);
+
+          store.addQuad({
+            subject: namedNode(setNode),
+            predicate: namedNode(`${FP}weightKg`),
+            object: literal(String(set.weightKg), namedNode(`${XSD}decimal`)),
+            graph: namedNode(''),
+          } as any);
+        });
+      });
+    }
 
     store.addQuad({
       subject: namedNode(subject),
@@ -1219,11 +1299,38 @@ class SocialRepositoryImpl implements SocialRepository {
     const authorWebId = getObject(`${FP}authorWebId`) ?? '';
     const date = getObject(`${FP}date`) ?? '';
     const title = getObject(`${FP}title`) ?? '';
-    const durationMin = parseInt(getObject(`${FP}durationMin`) ?? '0', 10);
+    const durationMinStr = getObject(`${FP}durationMin`);
+    const durationMin = durationMinStr ? parseInt(durationMinStr, 10) : undefined;
     const totalVolumeKg = parseFloat(getObject(`${FP}totalVolumeKg`) ?? '0');
-    const exerciseNames = getObjects(`${FP}exerciseName`);
+    const exerciseNames = getObjects(`${FP}exerciseName`).filter(name => !name.includes('#exercise-')); // Filter out exercise detail names
     const visibility = (getObject(`${FP}visibility`) ?? 'friends') as 'friends' | 'public';
     const schemaVersion = parseInt(getObject(`${FP}schemaVersion`) ?? '1', 10);
+    const description = getObject(`${FP}description`) ?? undefined;
+
+    // Parse exercises detail
+    const exerciseNodes = store.getQuads(subjectNode as any, namedNode(`${FP}exercises`) as any, null, null);
+    const exercises: { name: string; sets: { setNumber: number; reps: number; weightKg: number }[] }[] = [];
+
+    for (const exerciseQuad of exerciseNodes) {
+      const exerciseNode = exerciseQuad.object;
+      const exerciseName = store.getQuads(exerciseNode as any, namedNode(`${FP}exerciseName`) as any, null, null)[0]?.object.value ?? '';
+      
+      const setNodes = store.getQuads(exerciseNode as any, namedNode(`${FP}sets`) as any, null, null);
+      const sets: { setNumber: number; reps: number; weightKg: number }[] = [];
+
+      for (const setQuad of setNodes) {
+        const setNode = setQuad.object;
+        const setNumber = parseInt(store.getQuads(setNode as any, namedNode(`${FP}setNumber`) as any, null, null)[0]?.object.value ?? '0', 10);
+        const reps = parseInt(store.getQuads(setNode as any, namedNode(`${FP}reps`) as any, null, null)[0]?.object.value ?? '0', 10);
+        const weightKg = parseFloat(store.getQuads(setNode as any, namedNode(`${FP}weightKg`) as any, null, null)[0]?.object.value ?? '0');
+        
+        sets.push({ setNumber, reps, weightKg });
+      }
+
+      // Sort sets by setNumber
+      sets.sort((a, b) => a.setNumber - b.setNumber);
+      exercises.push({ name: exerciseName, sets });
+    }
 
     return {
       id,
@@ -1232,7 +1339,9 @@ class SocialRepositoryImpl implements SocialRepository {
       title,
       durationMin,
       totalVolumeKg,
-      exerciseNames,
+      exerciseNames: exerciseNames.length > 0 ? exerciseNames : exercises.map(e => e.name),
+      exercises: exercises.length > 0 ? exercises : undefined,
+      description,
       visibility,
       schemaVersion,
     };

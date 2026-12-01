@@ -14,14 +14,27 @@ export interface Connection {
   schemaVersion: number;
 }
 
+export interface SharedExerciseDetail {
+  name: string;
+  sets: SharedSetDetail[];
+}
+
+export interface SharedSetDetail {
+  setNumber: number;
+  reps: number;
+  weightKg: number;
+}
+
 export interface SharedActivity {
   id: string;
   authorWebId: string;
   date: string; // ISO date
   title: string;
-  durationMin: number;
+  durationMin?: number; // Optional - not displayed in UI
   totalVolumeKg: number;
   exerciseNames: string[];
+  exercises?: SharedExerciseDetail[]; // Detailed exercise data for viewing
+  description?: string; // Optional user description
   visibility: 'friends' | 'public';
   schemaVersion: number;
 }
@@ -58,7 +71,7 @@ export const validateSharedActivity = (a: SharedActivity): { valid: boolean; err
   if (!a.authorWebId) errors.push('authorWebId is required');
   if (!a.date) errors.push('date is required');
   if (!a.title) errors.push('title is required');
-  if (a.durationMin < 0) errors.push('durationMin must be >= 0');
   if (a.totalVolumeKg < 0) errors.push('totalVolumeKg must be >= 0');
+  if (a.description && a.description.length > 500) errors.push('description max 500 characters');
   return { valid: errors.length === 0, errors };
 };

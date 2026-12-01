@@ -174,6 +174,22 @@ export const FP_DAY_OF_WEEK = fp('dayOfWeek');
 export const FP_EXERCISE_TEMPLATE = fp('exerciseTemplate');
 export const FP_EXERCISE_TEMPLATE_TYPE = fp('ExerciseTemplate');
 
+// ══════════════════════════════════════════════════
+// Social Module Vocabulary
+// ══════════════════════════════════════════════════
+
+export const FP_SHARED_ACTIVITY = fp('SharedActivity');
+export const FP_AUTHOR_WEB_ID = fp('authorWebId');
+export const FP_DURATION_MIN = fp('durationMin');
+export const FP_TOTAL_VOLUME_KG = fp('totalVolumeKg');
+export const FP_VISIBILITY = fp('visibility');
+export const FP_DESCRIPTION = fp('description');
+export const FP_EXERCISES = fp('exercises');
+export const FP_EXERCISE_DETAIL = fp('ExerciseDetail');
+export const FP_SETS = fp('sets');
+export const FP_SET_DETAIL = fp('SetDetail');
+export const FP_SET_NUMBER = fp('setNumber');
+
 /** Prefix map used when serialising Turtle. */
 export const PREFIXES: Record<string, string> = {
   fp: FP,

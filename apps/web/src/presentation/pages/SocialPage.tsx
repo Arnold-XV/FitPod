@@ -31,6 +31,8 @@ export const SocialPage = () => {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<FriendRequest[]>([]);
   const [outgoingRequests, setOutgoingRequests] = useState<Connection[]>([]);
+  const [selectedActivity, setSelectedActivity] = useState<SharedActivity | null>(null);
+  const [showDetailModal, setShowDetailModal] = useState(false);
 
   const { webId } = useAuth();
 
@@ -391,22 +393,58 @@ export const SocialPage = () => {
                       border: '1px solid var(--border)',
                       borderRadius: '8px',
                       background: 'var(--surface2)',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s',
+                    }}
+                    onClick={() => {
+                      setSelectedActivity(activity);
+                      setShowDetailModal(true);
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.borderColor = 'var(--secondary)';
+                      e.currentTarget.style.transform = 'translateY(-1px)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.borderColor = 'var(--border)';
+                      e.currentTarget.style.transform = 'translateY(0)';
                     }}
                   >
                     <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '6px' }}>
-                      {activity.authorWebId.split('/')[2]} • {activity.date}
+                      {activity.authorWebId.split('/')[2]} • {new Date(activity.date).toLocaleDateString('id-ID')}
                     </div>
                     <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text)', marginBottom: '8px' }}>
                       {activity.title}
                     </div>
-                    <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
-                      {activity.durationMin} min • {activity.totalVolumeKg} kg total volume
+                    <div style={{ fontSize: '13px', color: 'var(--muted)', marginBottom: '8px' }}>
+                      {activity.totalVolumeKg} kg total volume • {activity.exercises?.length || activity.exerciseNames.length} exercise
                     </div>
+                    {activity.description && (
+                      <div style={{ 
+                        fontSize: '13px', 
+                        color: 'var(--text)', 
+                        marginBottom: '8px',
+                        fontStyle: 'italic',
+                        padding: '8px',
+                        background: 'var(--surface)',
+                        borderRadius: '4px',
+                        borderLeft: '3px solid var(--secondary)'
+                      }}>
+                        {activity.description}
+                      </div>
+                    )}
                     {activity.exerciseNames.length > 0 && (
                       <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '6px' }}>
                         {activity.exerciseNames.join(', ')}
                       </div>
                     )}
+                    <div style={{ 
+                      fontSize: '11px', 
+                      color: 'var(--secondary)', 
+                      marginTop: '8px',
+                      fontWeight: 500
+                    }}>
+                      Klik untuk lihat detail →
+                    </div>
                   </div>
                 ))}
               </div>
@@ -600,6 +638,177 @@ export const SocialPage = () => {
           </Card>
         )}
       </PageWrapper>
+
+      {/* Modal Detail Workout */}
+      {showDetailModal && selectedActivity && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            background: 'rgba(0, 0, 0, 0.5)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: '20px',
+          }}
+          onClick={() => setShowDetailModal(false)}
+        >
+          <div
+            style={{
+              background: 'var(--surface)',
+              borderRadius: '12px',
+              maxWidth: '600px',
+              width: '100%',
+              maxHeight: '80vh',
+              overflow: 'auto',
+              padding: '24px',
+              border: '1px solid var(--border)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
+              <div>
+                <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text)', marginBottom: '4px' }}>
+                  {selectedActivity.title}
+                </h2>
+                <div style={{ fontSize: '13px', color: 'var(--muted)' }}>
+                  {selectedActivity.authorWebId.split('/')[2]} • {new Date(selectedActivity.date).toLocaleDateString('id-ID')}
+                </div>
+              </div>
+              <button
+                onClick={() => setShowDetailModal(false)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  fontSize: '24px',
+                  cursor: 'pointer',
+                  color: 'var(--muted)',
+                  padding: '0',
+                  width: '32px',
+                  height: '32px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: '6px',
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            {/* Description */}
+            {selectedActivity.description && (
+              <div style={{
+                fontSize: '14px',
+                color: 'var(--text)',
+                marginBottom: '20px',
+                padding: '12px',
+                background: 'var(--surface2)',
+                borderRadius: '8px',
+                fontStyle: 'italic',
+                borderLeft: '3px solid var(--secondary)'
+              }}>
+                {selectedActivity.description}
+              </div>
+            )}
+
+            {/* Stats Summary */}
+            <div style={{
+              display: 'flex',
+              gap: '16px',
+              marginBottom: '24px',
+              padding: '12px',
+              background: 'var(--surface2)',
+              borderRadius: '8px',
+            }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '4px' }}>Total Volume</div>
+                <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text)' }}>
+                  {selectedActivity.totalVolumeKg} kg
+                </div>
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '4px' }}>Exercises</div>
+                <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text)' }}>
+                  {selectedActivity.exercises?.length || selectedActivity.exerciseNames.length}
+                </div>
+              </div>
+            </div>
+
+            {/* Exercise Details */}
+            <div style={{ marginBottom: '16px' }}>
+              <h3 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)', marginBottom: '12px' }}>
+                Detail Latihan
+              </h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {selectedActivity.exercises && selectedActivity.exercises.length > 0 ? (
+                  selectedActivity.exercises.map((exercise, exerciseIndex) => (
+                    <div
+                      key={exerciseIndex}
+                      style={{
+                        padding: '12px',
+                        border: '1px solid var(--border)',
+                        borderRadius: '8px',
+                        background: 'var(--surface)',
+                      }}
+                    >
+                      <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)', marginBottom: '8px' }}>
+                        {exercise.name}
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        {exercise.sets.map((set, setIndex) => (
+                          <div
+                            key={setIndex}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '12px',
+                              fontSize: '13px',
+                              color: 'var(--text)',
+                              padding: '6px 8px',
+                              background: 'var(--surface2)',
+                              borderRadius: '4px',
+                            }}
+                          >
+                            <span style={{ color: 'var(--muted)', minWidth: '50px' }}>Set {set.setNumber}</span>
+                            <span>{set.weightKg} kg</span>
+                            <span style={{ color: 'var(--muted)' }}>×</span>
+                            <span>{set.reps} reps</span>
+                            <span style={{ color: 'var(--muted)', marginLeft: 'auto' }}>
+                              ({set.weightKg * set.reps} kg)
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div style={{ color: 'var(--muted)', fontSize: '13px', textAlign: 'center', padding: '20px' }}>
+                    Detail exercise tidak tersedia untuk aktivitas ini.
+                    <br />
+                    <span style={{ fontSize: '12px' }}>Exercises: {selectedActivity.exerciseNames.join(', ')}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Close Button */}
+            <Button
+              variant="ghost"
+              fullWidth
+              onClick={() => setShowDetailModal(false)}
+              style={{ marginTop: '16px' }}
+            >
+              Tutup
+            </Button>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 };

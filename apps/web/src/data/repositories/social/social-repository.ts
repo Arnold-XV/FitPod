@@ -311,19 +311,25 @@ class SocialRepositoryImpl implements SocialRepository {
 
   async sendFriendRequest(toWebId: string, fromWebId: string): Promise<Result<void>> {
     try {
+      console.log('[SocialRepository] Sending friend request to:', toWebId, 'from:', fromWebId);
+      
       // Discover recipient's inbox URL from their WebID document
+      console.log('[SocialRepository] Discovering inbox for:', toWebId);
       const inboxDiscovery = await this.discoverInboxUrl(toWebId);
+      
       if (!inboxDiscovery.ok) {
+        console.error('[SocialRepository] Inbox discovery failed:', inboxDiscovery.error);
         return failure(
           appError(
             'NotFound',
-            `Could not discover inbox for ${toWebId}. Make sure the Pod is accessible.`,
+            `Could not discover inbox for ${toWebId}. Make sure the Pod is accessible and inbox exists.`,
             inboxDiscovery.error
           )
         );
       }
 
       const toInboxUrl = inboxDiscovery.value;
+      console.log('[SocialRepository] Target inbox URL:', toInboxUrl);
 
       // Create friend request notification
       const requestId = `friend-request-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -360,10 +366,18 @@ class SocialRepositoryImpl implements SocialRepository {
         graph: namedNode(''),
       } as any);
 
-      // CSS requires an authenticated OIDC request before ACL evaluation.
-      // Recipient inbox ACL grants Append to authenticated agents.
-      return await this.solidIo.putNew(requestUrl, store);
+      console.log('[SocialRepository] Writing friend request to:', requestUrl);
+      const result = await this.solidIo.putNew(requestUrl, store);
+      
+      if (!result.ok) {
+        console.error('[SocialRepository] Failed to write friend request:', result.error);
+      } else {
+        console.log('[SocialRepository] Friend request sent successfully');
+      }
+      
+      return result;
     } catch (error) {
+      console.error('[SocialRepository] Exception in sendFriendRequest:', error);
       return failure(
         appError(
           'NetworkError',
@@ -590,13 +604,16 @@ class SocialRepositoryImpl implements SocialRepository {
    */
   private async processInboxNotifications(): Promise<void> {
     try {
+      console.log('[SocialRepository] Processing inbox notifications...');
       const inboxUrl = this.getInboxUrl();
       const listResult = await this.solidIo.listContainer(inboxUrl);
 
       if (!listResult.ok) {
-        // Inbox might not exist yet, that's fine
+        console.log('[SocialRepository] Inbox not found or inaccessible');
         return;
       }
+
+      console.log('[SocialRepository] Found', listResult.value.length, 'notifications');
 
       for (const notificationUrl of listResult.value) {
         const readResult = await this.solidIo.readTurtle(notificationUrl);
@@ -606,10 +623,19 @@ class SocialRepositoryImpl implements SocialRepository {
           // Check if it's acceptance notification
           const isAcceptance = this.parseAcceptanceNotification(readResult.value.store, notificationUrl);
           if (isAcceptance) {
+            console.log('[SocialRepository] Found acceptance notification from:', isAcceptance.actor);
             // NON-MUTUAL FLOW: Receiver (B) gets acceptance notification but doesn't have connection
             // Only the requester (A) has the connection record
             // Try to update if connection exists, otherwise just delete the notification
             const updateResult = await this.updateConnectionStatus(isAcceptance.actor, 'accepted');
+            if (updateResult.ok) {
+              console.log('[SocialRepository] Updated connection status to accepted');
+            } else if (updateResult.error.type === 'NotFound') {
+              console.log('[SocialRepository] No connection to update (acceptor side, expected in non-mutual)');
+            } else {
+              console.warn('[SocialRepository] Failed to update connection:', updateResult.error);
+            }
+            
             if (updateResult.ok || updateResult.error.type === 'NotFound') {
               // Delete notification whether update succeeded or connection not found
               const deleteResult = await this.deleteInboxNotification(notificationUrl);
@@ -627,6 +653,7 @@ class SocialRepositoryImpl implements SocialRepository {
           // Check if it's remove notification (unfollow)
           const isRemove = this.parseRemoveNotification(readResult.value.store, notificationUrl);
           if (isRemove) {
+            console.log('[SocialRepository] Found remove notification from:', isRemove.actor);
             // NON-MUTUAL FLOW: When follower unfollows, revoke their ACL access
             if (this._aclManager) {
               console.log('[SocialRepository] Revoking ACL access for unfollower:', isRemove.actor);
@@ -665,6 +692,8 @@ class SocialRepositoryImpl implements SocialRepository {
           console.warn(`Failed to process notification ${notificationUrl}:`, error);
         }
       }
+      
+      console.log('[SocialRepository] Finished processing notifications');
     } catch (error) {
       console.warn('[SocialRepository] Failed to process inbox notifications:', error);
       // Don't throw - this is background processing

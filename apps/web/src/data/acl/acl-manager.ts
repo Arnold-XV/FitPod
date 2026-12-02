@@ -64,13 +64,17 @@ class AclManagerImpl implements AclManager {
     // Extract storage root from WebID
     // For WebID like http://localhost:3001/bob/profile/card#me
     // We need http://localhost:3001/bob/ not just http://localhost:3001/
+    // For solidcommunity.net WebIDs like https://user.solidcommunity.net/profile/card#me
+    // Storage root is https://user.solidcommunity.net/ (host root, skip 'profile' segment)
     const url = new URL(this.ownerWebId);
     const pathParts = url.pathname.split('/').filter(p => p);
     
     if (pathParts.length > 0) {
-      // First part is usually the username
-      const username = pathParts[0];
-      return `${url.protocol}//${url.host}/${username}/`;
+      // Skip 'profile' segment for solidcommunity.net-style WebIDs
+      const username = pathParts[0] === 'profile' ? '' : pathParts[0];
+      return username
+        ? `${url.protocol}//${url.host}/${username}/`
+        : `${url.protocol}//${url.host}/`;
     }
     
     // Fallback to host root if no path

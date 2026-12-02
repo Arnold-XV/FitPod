@@ -2,7 +2,7 @@
 
 Decentralized fitness tracking platform built on [Solid Pods](https://solidproject.org/). Stores health and fitness data as RDF in user's own Pod, providing data ownership and control without central database dependency.
 
-**Status:** Phase 1 & 2 complete (Nov 2026). Core body measurement flow functional with storage root discovery, multi-month listing, and retry/backoff. Other domain modules scaffolded. Not production-ready.
+**Status:** Active development (Nov 2026). Body, workout, progress, and social modules fully functional. Access control and professional features scaffolded. Not production-ready.
 
 ## Table of contents
 
@@ -41,7 +41,8 @@ Decentralized fitness tracking platform built on [Solid Pods](https://solidproje
 - **Typed error handling** via `Result<T>` type and structured application errors
 - **Resilient HTTP layer** with exponential backoff, jitter, and configurable retry (429, 503, 504)
 - **Shared RDF packages** for FitPod vocabulary and SHACL shapes
-- **Domain modules** for body (implemented), nutrition, workout, health, access, professional, social (scaffolded)
+- **Domain modules**: body (full CRUD), workout (planning + tracking), progress (charts), social (feed + connections) fully functional; health (PAR-Q+ only), access, professional scaffolded
+- **Exercise database** with 1300+ exercises (not yet integrated into UI)
 - **Unit and integration tests** with Vitest
 - **Internationalization** (English, Indonesian)
 
@@ -80,7 +81,6 @@ FitPod/
 │   ├── seed/                 Pod seeding utilities
 │   └── solid-pod/            Local CSS server launcher
 ├── solid-script/             Solid-related automation (placeholder)
-├── docs/                     Documentation, ADRs, and PRD
 ├── docker-compose.yml        Container orchestration config
 ├── package.json              Root workspace configuration (npm/pnpm)
 ├── pnpm-workspace.yaml       Workspace definition (both managers supported)
@@ -136,12 +136,13 @@ npm run dev
 
 Application starts at <http://localhost:5173>.
 
-Current UI provides:
-1. Solid-OIDC login with configurable OIDC issuer
-2. WebID document verification and storage root discovery via `pim:storage`
-3. Body measurement creation with RDF serialization
-4. Multi-month measurement listing (default: 12 months, configurable)
-5. Session restoration and DPoP token handling
+Current functional features:
+1. **Authentication**: Solid-OIDC login, session restoration, DPoP token handling
+2. **Body tracking**: Full CRUD for measurements (weight, height, body fat), BMI calculation
+3. **Workout**: Create plans, log sessions with sets/reps/weight, save to Pod
+4. **Progress**: Weight and BMI trend charts, measurement history
+5. **Social**: Friend connections, workout activity feed with detailed exercise breakdown
+6. **Health screening**: PAR-Q+ questionnaire with Pod storage
 
 **Authentication status:**
 - **solidcommunity.net** — fully functional
@@ -335,7 +336,10 @@ npm run typecheck           # Check types (shows errors from .old files)
 **Data operations:**
 - SHACL validation defined but not enforced before writes
 - ACL bootstrap and privacy probes missing
-- Only body measurements fully implemented; other modules scaffolded
+- Access control UI exists but Pod ACL integration not implemented
+- Professional dashboard shows mock data, no actual client Pod access
+- Health module limited to PAR-Q+ screening; clearance and injury tracking placeholders
+- Exercise database (1300+ exercises) exists but not integrated into workout UI
 - Measurement listing hardcoded to 12 months (configurable via `list(monthsBack)`)
 
 **Infrastructure:**
@@ -358,13 +362,6 @@ npm run typecheck           # Check types (shows errors from .old files)
 5. Verify: `npm run typecheck && npm test`
 6. PR must describe motivation, scope, verification steps
 
-**Architecture documentation:**
-- Phase 1 & 2 improvements: `docs/IMPLEMENTATION_COMPLETE.md`
-- Improvement plan: `docs/IMPROVEMENTV01.md`
-- ADRs: `docs/adr/`
-- Project requirements: `docs/PRD.md`
-- Solid implementation notes: `docs/SOLIDIMPLEMENTATION.md`
-
 **Do not commit:**
 - Pod credentials or access tokens
 - Environment files (`.env`, `.env.local`, `.env.*`)
@@ -373,7 +370,7 @@ npm run typecheck           # Check types (shows errors from .old files)
 
 ## Recent updates
 
-**Phase 1 & 2 (Nov 2026):**
+**Nov 2026:**
 - ✅ Storage root discovery via `pim:storage` with fallback
 - ✅ Multi-month measurement listing (default 12 months)
 - ✅ Exponential backoff with jitter for HTTP retries
@@ -381,8 +378,9 @@ npm run typecheck           # Check types (shows errors from .old files)
 - ✅ Seed utility with normal/edge/mixed profiles
 - ✅ Local CSS server launcher script
 - ✅ Docker Compose configuration
-
-See `docs/IMPLEMENTATION_COMPLETE.md` for detailed changes.
+- ✅ Full workout tracking with session logging and social sharing
+- ✅ Social feed with friend connections and activity stream
+- ✅ Progress charts for weight and BMI trends
 
 ## License
 

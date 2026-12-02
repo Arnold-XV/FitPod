@@ -95,11 +95,17 @@ class AclManagerImpl implements AclManager {
 
   async grantSharedFolderAccess(friendWebId: string): Promise<Result<void>> {
     try {
+      console.log('[AclManager] Starting grant access for:', friendWebId);
+      const startTime = Date.now();
+      
       const aclUrl = this.getSharedFolderAclUrl();
       const folderUrl = this.getSharedFolderUrl();
 
       // Ensure shared folder exists
+      console.log('[AclManager] Ensuring shared folder exists...');
       const ensureResult = await this.ensureSharedFolderExists(folderUrl);
+      console.log('[AclManager] Ensure folder took', Date.now() - startTime, 'ms');
+      
       if (!ensureResult.ok) {
         this.logger?.warn('Failed to ensure shared folder exists', { error: ensureResult.error });
         // Continue anyway - folder might exist but container listing failed
@@ -108,7 +114,11 @@ class AclManagerImpl implements AclManager {
       // Read existing ACL or create new
       let store = new Store();
 
+      console.log('[AclManager] Reading ACL...');
+      const readStart = Date.now();
       const readResult = await this.readAcl(aclUrl);
+      console.log('[AclManager] Read ACL took', Date.now() - readStart, 'ms');
+      
       if (readResult.ok) {
         store = readResult.value;
       } else if (readResult.error.type === 'NotFound') {
@@ -119,10 +129,16 @@ class AclManagerImpl implements AclManager {
       }
 
       // Add friend's read authorization
+      console.log('[AclManager] Adding friend authorization...');
       this.addFriendReadAuthorization(store, folderUrl, friendWebId);
 
       // Write ACL back to Pod
+      console.log('[AclManager] Writing ACL...');
+      const writeStart = Date.now();
       const writeResult = await this.writeAcl(aclUrl, store);
+      console.log('[AclManager] Write ACL took', Date.now() - writeStart, 'ms');
+      console.log('[AclManager] Total grant access took', Date.now() - startTime, 'ms');
+      
       if (!writeResult.ok) return failure(writeResult.error);
 
       return success(undefined);

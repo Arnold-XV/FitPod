@@ -10,6 +10,7 @@ import type { Connection, FriendRequest, SharedActivity, ConnectionStatus } from
 import { validateConnection, validateSharedActivity } from '@/domain/social/entities';
 import { appError, failure, success, type Result } from '@/domain/shared/result';
 import type { SolidIo } from '@/data/solid/solid-io';
+import type { AclManager } from '@/data/acl/acl-manager';
 import { PIM } from '@fitpod/vocab';
 
 const { namedNode, literal } = DataFactory;
@@ -23,6 +24,7 @@ const LDP = 'http://www.w3.org/ns/ldp#';
 interface SocialRepositoryConfig {
   solidIo: SolidIo;
   storageRoot?: string;
+  aclManager?: AclManager;
 }
 
 class SocialRepositoryImpl implements SocialRepository {
@@ -30,9 +32,11 @@ class SocialRepositoryImpl implements SocialRepository {
   private _storageRoot: string = '';
   private _webId?: string;
   private _storageRootDiscovered: boolean = false;
+  private _aclManager?: AclManager;
 
   constructor(config: SocialRepositoryConfig) {
     this.solidIo = config.solidIo;
+    this._aclManager = config.aclManager;
     if (config.storageRoot && config.storageRoot.length > 0) {
       this._storageRoot = config.storageRoot;
       this._storageRootDiscovered = true;
@@ -145,9 +149,8 @@ class SocialRepositoryImpl implements SocialRepository {
   async listConnections(): Promise<Result<Connection[]>> {
     await this.ensureStorageRoot();
 
-    // Auto-process inbox notifications (acceptance/removal) before listing connections
-    // This ensures connection status is up-to-date even if user doesn't check inbox page
-    await this.processInboxNotifications();
+    // Note: processInboxNotifications removed to prevent infinite recursion
+    // Notifications are now processed only by explicit calls from use cases
 
     try {
       const url = this.getConnectionsUrl();
@@ -373,7 +376,13 @@ class SocialRepositoryImpl implements SocialRepository {
 
   async sendAcceptanceNotification(toWebId: string, fromWebId: string): Promise<Result<void>> {
     try {
+      console.log('[SocialRepository] Sending acceptance notification to:', toWebId);
+      const startTime = Date.now();
+      
+      console.log('[SocialRepository] Discovering inbox...');
       const inboxDiscovery = await this.discoverInboxUrl(toWebId);
+      console.log('[SocialRepository] Inbox discovery took', Date.now() - startTime, 'ms');
+      
       if (!inboxDiscovery.ok) {
         return failure(
           appError(
@@ -419,8 +428,13 @@ class SocialRepositoryImpl implements SocialRepository {
         graph: namedNode(''),
       } as any);
 
-      // CSS rejects anonymous requests with 401 before public Append ACL rules.
-      return await this.solidIo.putNew(notificationUrl, store);
+      console.log('[SocialRepository] Writing notification to inbox...');
+      const writeStart = Date.now();
+      const result = await this.solidIo.putNew(notificationUrl, store);
+      console.log('[SocialRepository] Write notification took', Date.now() - writeStart, 'ms');
+      console.log('[SocialRepository] Total sendAcceptanceNotification took', Date.now() - startTime, 'ms');
+      
+      return result;
     } catch (error) {
       return failure(
         appError(
@@ -563,6 +577,14 @@ class SocialRepositoryImpl implements SocialRepository {
   }
 
   /**
+   * Public method to manually process inbox notifications
+   * Processes acceptance and removal notifications
+   */
+  async processNotifications(): Promise<void> {
+    await this.processInboxNotifications();
+  }
+
+  /**
    * Process acceptance and removal notifications in inbox
    * Auto-updates connection status and deletes processed notifications
    */
@@ -584,17 +606,38 @@ class SocialRepositoryImpl implements SocialRepository {
           // Check if it's acceptance notification
           const isAcceptance = this.parseAcceptanceNotification(readResult.value.store, notificationUrl);
           if (isAcceptance) {
+            // NON-MUTUAL FLOW: Receiver (B) gets acceptance notification but doesn't have connection
+            // Only the requester (A) has the connection record
+            // Try to update if connection exists, otherwise just delete the notification
             const updateResult = await this.updateConnectionStatus(isAcceptance.actor, 'accepted');
-            if (updateResult.ok) {
-              await this.deleteInboxNotification(notificationUrl);
-              console.log('[SocialRepository] Processed acceptance notification from:', isAcceptance.actor);
+            if (updateResult.ok || updateResult.error.type === 'NotFound') {
+              // Delete notification whether update succeeded or connection not found
+              const deleteResult = await this.deleteInboxNotification(notificationUrl);
+              if (deleteResult.ok) {
+                console.log('[SocialRepository] Processed and deleted acceptance notification from:', isAcceptance.actor);
+              } else {
+                console.error('[SocialRepository] Failed to delete acceptance notification:', deleteResult.error);
+              }
+            } else {
+              console.warn('[SocialRepository] Failed to process acceptance, will retry:', updateResult.error);
             }
             continue;
           }
 
-          // Check if it's remove notification
+          // Check if it's remove notification (unfollow)
           const isRemove = this.parseRemoveNotification(readResult.value.store, notificationUrl);
           if (isRemove) {
+            // NON-MUTUAL FLOW: When follower unfollows, revoke their ACL access
+            if (this._aclManager) {
+              console.log('[SocialRepository] Revoking ACL access for unfollower:', isRemove.actor);
+              const revokeResult = await this._aclManager.revokeSharedFolderAccess(isRemove.actor);
+              if (!revokeResult.ok) {
+                console.warn('[SocialRepository] Failed to revoke ACL access:', revokeResult.error);
+                // Continue anyway - notification will be deleted
+              }
+            }
+
+            // Remove connection if exists (shouldn't exist in non-mutual flow, but clean up anyway)
             const removeResult = await this.removeConnection(isRemove.actor);
             if (removeResult.ok || removeResult.error.type === 'NotFound') {
               // Also delete any pending friend request from this actor
@@ -609,8 +652,12 @@ class SocialRepositoryImpl implements SocialRepository {
                 }
               }
               
-              await this.deleteInboxNotification(notificationUrl);
-              console.log('[SocialRepository] Processed removal notification from:', isRemove.actor);
+              const deleteResult = await this.deleteInboxNotification(notificationUrl);
+              if (deleteResult.ok) {
+                console.log('[SocialRepository] Processed unfollow notification and revoked ACL for:', isRemove.actor);
+              } else {
+                console.error('[SocialRepository] Failed to delete remove notification:', deleteResult.error);
+              }
             }
             continue;
           }

@@ -24,38 +24,28 @@ interface AcceptFriendRequestDeps {
 
 export const createAcceptFriendRequestUseCase = (deps: AcceptFriendRequestDeps) => {
   return async (input: AcceptFriendRequestInput): Promise<Result<void>> => {
-    deps.logger.info('Accepting friend request', { fromWebId: input.fromWebId });
+    deps.logger.info('Accepting follow request (non-mutual flow)', { fromWebId: input.fromWebId });
 
-    // Add accepted connection to own connections.ttl
-    const addResult = await deps.socialRepository.addConnection({
-      id: input.fromWebId,
-      peerWebId: input.fromWebId,
-      status: 'accepted',
-      direction: 'incoming',
-      since: deps.clock.now().toISOString().split('T')[0]!,
-      schemaVersion: 1,
-    });
+    // NON-MUTUAL FLOW: Don't save connection to acceptor's (B) pod
+    // Only the requester (A) will have the connection record after acceptance
+    // B grants ACL access but doesn't track A as follower in connections.ttl
 
-    if (!addResult.ok) return failure(addResult.error);
-
-    // Grant read access to social/shared/ folder for the friend
-    deps.logger.info('Granting ACL read access to social/shared/', { friendWebId: input.fromWebId });
+    // Grant read access to social/shared/ folder for the follower
+    deps.logger.info('Granting ACL read access to social/shared/', { followerWebId: input.fromWebId });
     const aclResult = await deps.aclManager.grantSharedFolderAccess(input.fromWebId);
     
     if (!aclResult.ok) {
-      deps.logger.warn('Failed to grant ACL access, but connection saved', { 
-        friendWebId: input.fromWebId, 
-        error: aclResult.error 
-      });
-      // Don't fail the whole operation - connection is still recorded
+      deps.logger.error('Failed to grant ACL access', new Error(aclResult.error.message));
+      return failure(aclResult.error);
     }
 
     // Send acceptance notification back to sender's inbox
-    deps.logger.info('Sending acceptance notification to sender', { toWebId: input.fromWebId });
+    // This will trigger the sender to update their pending connection to accepted
+    deps.logger.info('Sending acceptance notification to requester', { toWebId: input.fromWebId });
     const acceptResult = await deps.socialRepository.sendAcceptanceNotification(input.fromWebId, deps.currentWebId);
     if (!acceptResult.ok) {
       deps.logger.warn('Failed to send acceptance notification', { error: acceptResult.error });
-      // Don't fail - connection is still saved
+      // Continue - ACL is already granted
     }
 
     // Delete the notification from inbox
@@ -67,7 +57,11 @@ export const createAcceptFriendRequestUseCase = (deps: AcceptFriendRequestDeps) 
       });
     }
 
-    deps.logger.info('Friend request accepted', { fromWebId: input.fromWebId });
+    deps.logger.info('Follow request accepted (non-mutual)', { 
+      follower: input.fromWebId,
+      following: deps.currentWebId,
+      note: 'Follower can now read shared activities, but reverse connection not created'
+    });
     return success(undefined);
   };
 };

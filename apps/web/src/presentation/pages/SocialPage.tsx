@@ -18,7 +18,7 @@ const UsersIcon = () => (
   </svg>
 );
 
-const tabs = ['Beranda', 'Teman', 'Permintaan'];
+const tabs = ['Beranda', 'Following', 'Permintaan'];
 
 export const SocialPage = () => {
   const [activeTab, setActiveTab] = useState(0);
@@ -68,10 +68,10 @@ export const SocialPage = () => {
 
     const syncAcceptedConnections = async () => {
       try {
-        const inboxUseCase = await container.getListIncomingRequestsUseCase();
-        const inboxResult = await inboxUseCase();
-        if (!inboxResult.ok || disposed) return;
-
+        // Process notifications first to update connection status
+        const repo = await container.getSocialRepository();
+        await repo.processNotifications();
+        
         const connectionsUseCase = await container.getListConnectionsUseCase();
         const connectionsResult = await connectionsUseCase();
         if (!connectionsResult.ok || disposed) return;
@@ -171,7 +171,7 @@ export const SocialPage = () => {
       const result = await useCase({ toWebId: friendWebId.trim() });
 
       if (result.ok) {
-        setSuccess('Permintaan pertemanan terkirim');
+        setSuccess('Permintaan follow terkirim');
         setFriendWebId('');
         await loadConnections(); // Refresh to show in outgoing
       } else {
@@ -190,15 +190,23 @@ export const SocialPage = () => {
     setSuccess(null);
 
     try {
+      console.log('[SocialPage] Accepting request from:', request.fromWebId);
+      const startTime = Date.now();
+      
       const useCase = await container.getAcceptFriendRequestUseCase();
       const result = await useCase({ 
         requestId: request.id, 
         fromWebId: request.fromWebId 
       });
 
+      console.log('[SocialPage] Accept completed in', Date.now() - startTime, 'ms');
+
       if (result.ok) {
         setSuccess('Permintaan diterima');
+        console.log('[SocialPage] Refreshing requests list...');
+        const refreshStart = Date.now();
         await loadRequests(); // Refresh
+        console.log('[SocialPage] Refresh completed in', Date.now() - refreshStart, 'ms');
       } else {
         setError(result.error.message);
       }
@@ -235,7 +243,7 @@ export const SocialPage = () => {
   };
 
   const handleRemoveConnection = async (peerWebId: string) => {
-    if (!window.confirm('Hapus teman ini? Data tidak dapat dikembalikan.')) return;
+    if (!window.confirm('Unfollow pengguna ini?')) return;
 
     setLoading(true);
     setError(null);
@@ -261,7 +269,7 @@ export const SocialPage = () => {
         }
       }
 
-      setSuccess('Teman berhasil dihapus');
+      setSuccess('Berhasil unfollow');
       await loadConnections(); // Refresh
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to remove connection');
@@ -271,7 +279,7 @@ export const SocialPage = () => {
   };
 
   const handleCancelRequest = async (peerWebId: string) => {
-    if (!window.confirm('Batalkan permintaan pertemanan?')) return;
+    if (!window.confirm('Batalkan permintaan follow?')) return;
 
     setLoading(true);
     setError(null);
@@ -458,12 +466,12 @@ export const SocialPage = () => {
             {/* Add friend */}
             <Card>
               <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text)', marginBottom: '16px' }}>
-                Tambah Teman via WebID
+                Follow Pengguna via WebID
               </h3>
               <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end' }}>
                 <div style={{ flex: 1 }}>
                   <Input
-                    label="WebID teman"
+                    label="WebID pengguna"
                     type="url"
                     placeholder="https://alice.solidcommunity.net/profile/card#me"
                     value={friendWebId}
@@ -484,7 +492,7 @@ export const SocialPage = () => {
             {/* Friends list */}
             <Card>
               <h3 style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text)', marginBottom: '16px' }}>
-                Daftar Teman ({connections.length})
+                Following ({connections.length})
               </h3>
               {loading ? (
                 <div style={{ textAlign: 'center', padding: '20px', color: 'var(--muted)' }}>
@@ -493,8 +501,8 @@ export const SocialPage = () => {
               ) : connections.length === 0 ? (
                 <EmptyState
                   icon={<UsersIcon />}
-                  title="Belum ada teman"
-                  description="Tambahkan teman menggunakan WebID mereka untuk terhubung."
+                  title="Belum follow siapa pun"
+                  description="Follow pengguna untuk melihat aktivitas mereka di feed."
                 />
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -515,7 +523,7 @@ export const SocialPage = () => {
                           {conn.peerWebId.split('/')[2]}
                         </div>
                         <div style={{ fontSize: '12px', color: 'var(--muted)' }}>
-                          Berteman sejak {conn.since}
+                          Following sejak {conn.since}
                         </div>
                       </div>
                       <Button
@@ -524,7 +532,7 @@ export const SocialPage = () => {
                         disabled={loading}
                         onClick={() => handleRemoveConnection(conn.peerWebId)}
                       >
-                        Hapus
+                        Unfollow
                       </Button>
                     </div>
                   ))}
@@ -589,7 +597,7 @@ export const SocialPage = () => {
               <EmptyState
                 icon={<UsersIcon />}
                 title="Tidak ada permintaan"
-                description="Permintaan pertemanan dari orang lain akan muncul di sini."
+                description="Permintaan follow dari orang lain akan muncul di sini."
               />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

@@ -197,9 +197,13 @@ export class AppContainer {
         throw new Error('Not authenticated - cannot create social repository');
       }
 
+      // Get AclManager for ACL operations (non-mutual follow flow)
+      const aclManager = await this.getAclManager();
+
       this._socialRepository = createSocialRepository({
         solidIo: this.solidIo,
         storageRoot: '',
+        aclManager,
       });
       this._socialRepository.setWebId(webId);
       await this._socialRepository.ensureStorageRoot();

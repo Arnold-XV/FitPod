@@ -26,6 +26,7 @@ export interface SocialRepository {
   listIncomingRequests(): Promise<Result<FriendRequest[]>>;
   listOutgoingRequests(): Promise<Result<FriendRequest[]>>;
   deleteInboxNotification(notificationUrl: string): Promise<Result<void>>;
+  processNotifications(): Promise<void>; // New: manual notification processing
 
   // Shared Activities
   listSharedActivities(webId: string): Promise<Result<SharedActivity[]>>;
